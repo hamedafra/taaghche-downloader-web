@@ -938,7 +938,7 @@ function renderBookModal(m) {
 
         <div class="modal-body">
           <div class="detail-hero">
-            <button class="detail-cover-btn" id="btn-zoom-cover" title="مشاهده‌ی جلد تمام‌صفحه">
+            <button class="detail-cover-btn ${fmt.isAudioBook(raw) ? 'audio-cover' : ''}" id="btn-zoom-cover" title="مشاهده‌ی جلد تمام‌صفحه">
               <img src="${esc(cover)}" alt="${esc(title)}" />
             </button>
 
@@ -971,6 +971,17 @@ function renderBookModal(m) {
 
               ${m.loading ? `
                 <div style="font-size:13px; color:var(--text-muted); margin-top:8px;">در حال دریافت اطلاعات کامل و گزینه‌های دانلود…</div>
+              ` : fmt.isAudioBook(raw) ? `
+                <div class="notice-box" style="margin-top:8px; margin-bottom:10px;">
+                  <span>این عنوان <b>کتاب صوتی</b> است. دانلود مستقیم در حال حاضر فقط برای کتاب‌های متنی (<b>EPUB</b> و <b>PDF</b>) پشتیبانی می‌شود.</span>
+                </div>
+                ${otherId ? `
+                  <div class="offer-actions">
+                    <button class="btn btn-primary" id="btn-other-edition" data-other-id="${otherId}" data-other-audio="false">
+                      ${icons.swap(15)} مشاهده و دانلود نسخه‌ی الکترونیکی
+                    </button>
+                  </div>
+                ` : ''}
               ` : `
                 <div class="offer-actions">
                   ${offers.map((offer, idx) => {

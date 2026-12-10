@@ -90,10 +90,14 @@ export default {
     }
 
     const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+    const bodyBuf = hasBody ? await request.arrayBuffer() : undefined;
+    if (bodyBuf) {
+      upstreamHeaders.set('Content-Length', String(bodyBuf.byteLength));
+    }
     const upstream = await fetch(target.toString(), {
       method: request.method,
       headers: upstreamHeaders,
-      body: hasBody ? request.body : undefined,
+      body: bodyBuf,
       redirect: 'follow',
     });
 

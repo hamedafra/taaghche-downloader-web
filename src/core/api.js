@@ -247,6 +247,7 @@ export async function orderBook(session, bookId, orderType = ORDER.BORROW, signa
   }
 
   let indexData = '';
+  let serverMessage = o.message || o.errorMessage || '';
   for (const n of o?.systemNotifications || []) {
     const ad = n?.additionalData;
     if (typeof ad === 'string' && ad.startsWith('{')) {
@@ -254,11 +255,19 @@ export async function orderBook(session, bookId, orderType = ORDER.BORROW, signa
         const parsed = JSON.parse(ad);
         if (parsed && parsed.indexData !== undefined && parsed.indexData !== null) {
           indexData = String(parsed.indexData);
-          break;
+          continue;
+        }
+        if (!serverMessage && (parsed?.message || parsed?.text)) {
+          serverMessage = String(parsed.message || parsed.text);
         }
       } catch {
         // ignore malformed notification
       }
+    } else if (!serverMessage && typeof ad === 'string' && ad.trim()) {
+      serverMessage = ad.trim();
+    }
+    if (!serverMessage && (n?.message || n?.title)) {
+      serverMessage = String(n.message || n.title);
     }
   }
 
@@ -268,6 +277,7 @@ export async function orderBook(session, bookId, orderType = ORDER.BORROW, signa
     filePath: o.filePath || null,
     key: o.key || '',
     paymentUrl: o.paymentUrl || null,
+    serverMessage,
     type: o.type,
     orderType,
     isSubscription: o.isSubscription,

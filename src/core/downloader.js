@@ -52,7 +52,10 @@ export async function downloadBook(book, offer, { onStage, onProgress, signal } 
     if (order.paymentUrl) {
       throw new NotOwnedError(order.paymentUrl, book.title);
     }
-    throw new Error('لینک دانلودی از سرور دریافت نشد.');
+    if (order.serverMessage) {
+      throw new Error(`پیام سرور طاقچه: ${order.serverMessage}`);
+    }
+    throw new Error('لینک دانلودی از سرور دریافت نشد (ممکن است این کتاب صوتی باشد یا در اشتراک شما در دسترس نباشد).');
   }
 
   // 1. Derive decryption key(s) before spending bandwidth

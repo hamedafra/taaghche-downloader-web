@@ -97,8 +97,8 @@ export function formatLabel(book) {
 
 export function getOffers(book) {
   if (!book) return [];
+  if (isAudioBook(book)) return [];
   const offers = [];
-  const audio = isAudioBook(book);
   const price = Number(book.price) || 0;
 
   if (book.subscriptionAvailable) {
@@ -112,9 +112,7 @@ export function getOffers(book) {
 
   offers.push({
     kind: 'full',
-    label: price <= 0
-      ? (audio ? 'دریافت رایگان صوتی' : 'دریافت رایگان کتاب')
-      : (audio ? 'دانلود / خرید صوتی' : 'دانلود / خرید کتاب'),
+    label: price <= 0 ? 'دریافت رایگان کتاب' : 'دانلود / خرید کتاب',
     orderType: ORDER.FULL,
     primary: !book.subscriptionAvailable,
   });
@@ -122,7 +120,7 @@ export function getOffers(book) {
   if (hasSample(book)) {
     offers.push({
       kind: 'preview',
-      label: audio ? 'دریافت نمونه‌ی رایگان' : 'دانلود نمونه‌ی رایگان',
+      label: 'دانلود نمونه‌ی رایگان',
       orderType: ORDER.PREVIEW,
       primary: false,
     });
