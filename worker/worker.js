@@ -11,6 +11,10 @@
  *   https://<your-worker>.workers.dev/?url=https%3A%2F%2Fget.taaghche.com%2Fv2%2Fcategories
  */
 
+const ALLOWED_ORIGINS = new Set([
+  'https://hamedafra.github.io',
+]);
+
 const ALLOWED_HOST_SUFFIXES = [
   '.taaghche.com',
   '.taaghchecdn.com',
@@ -29,14 +33,19 @@ const FORWARD_REQ_HEADERS = [
   'x-platform',
 ];
 
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+}
+
 function isAllowedHost(hostname) {
   const h = hostname.toLowerCase();
   if (ALLOWED_EXACT_HOSTS.has(h)) return true;
   return ALLOWED_HOST_SUFFIXES.some((s) => h.endsWith(s));
 }
 
-function corsHeaders(request) {
-  const origin = request.headers.get('Origin') || '*';
+function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
@@ -49,10 +58,14 @@ function corsHeaders(request) {
 
 export default {
   async fetch(request) {
-    const cors = corsHeaders(request);
+    const origin = request.headers.get('Origin') || '';
+    const allowedOrigin = isAllowedOrigin(origin);
 
     if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: cors });
+      if (!allowedOrigin) {
+        return new Response(null, { status: 403 });
+      }
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
     const reqUrl = new URL(request.url);
@@ -61,9 +74,24 @@ export default {
     if (!targetRaw) {
       return new Response(
         JSON.stringify({ ok: true, service: 'taaghche-downloader-proxy' }),
-        { status: 200, headers: { ...cors, 'Content-Type': 'application/json' } },
+        {
+          status: 200,
+          headers: {
+            ...(allowedOrigin ? corsHeaders(origin) : {}),
+            'Content-Type': 'application/json',
+          },
+        },
       );
     }
+
+    if (!allowedOrigin) {
+      return new Response(JSON.stringify({ error: 'Origin not allowed' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const cors = corsHeaders(origin);
 
     let target;
     try {
