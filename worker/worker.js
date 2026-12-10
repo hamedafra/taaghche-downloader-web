@@ -1,0 +1,112 @@
+/**
+ * Stateless CORS proxy for Taaghche Downloader Web (Cloudflare Worker).
+ *
+ * Security:
+ *   - Strictly allowlists Taaghche domains only (never an open proxy).
+ *   - Stateless: never logs or stores credentials, sessions, or book data.
+ *   - Sets Android app User-Agent so /v4/auth/login-with-password mints an
+ *     Android session capable of receiving decryption indexData.
+ *
+ * Usage:
+ *   https://<your-worker>.workers.dev/?url=https%3A%2F%2Fget.taaghche.com%2Fv2%2Fcategories
+ */
+
+const ALLOWED_HOST_SUFFIXES = [
+  '.taaghche.com',
+  '.taaghchecdn.com',
+  '.taaghche.ir',
+];
+const ALLOWED_EXACT_HOSTS = new Set(['taaghche.com']);
+
+const FORWARD_REQ_HEADERS = [
+  'content-type',
+  'accept',
+  'range',
+  'session',
+  'x-app-name',
+  'x-app-version',
+  'x-app-version-name',
+  'x-platform',
+];
+
+function isAllowedHost(hostname) {
+  const h = hostname.toLowerCase();
+  if (ALLOWED_EXACT_HOSTS.has(h)) return true;
+  return ALLOWED_HOST_SUFFIXES.some((s) => h.endsWith(s));
+}
+
+function corsHeaders(request) {
+  const origin = request.headers.get('Origin') || '*';
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Session, X-App-Name, X-App-Version, X-App-Version-Name, X-Platform, Range',
+    'Access-Control-Expose-Headers': 'Content-Length, Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+}
+
+export default {
+  async fetch(request) {
+    const cors = corsHeaders(request);
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    const reqUrl = new URL(request.url);
+    const targetRaw = reqUrl.searchParams.get('url');
+
+    if (!targetRaw) {
+      return new Response(
+        JSON.stringify({ ok: true, service: 'taaghche-downloader-proxy' }),
+        { status: 200, headers: { ...cors, 'Content-Type': 'application/json' } },
+      );
+    }
+
+    let target;
+    try {
+      target = new URL(targetRaw);
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid target URL' }), {
+        status: 400,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (target.protocol !== 'https:' || !isAllowedHost(target.hostname)) {
+      return new Response(JSON.stringify({ error: 'Host not allowed' }), {
+        status: 403,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const upstreamHeaders = new Headers();
+    upstreamHeaders.set('User-Agent', 'okhttp/4.11.0');
+    for (const key of FORWARD_REQ_HEADERS) {
+      const val = request.headers.get(key);
+      if (val !== null) upstreamHeaders.set(key, val);
+    }
+
+    const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+    const upstream = await fetch(target.toString(), {
+      method: request.method,
+      headers: upstreamHeaders,
+      body: hasBody ? request.body : undefined,
+      redirect: 'follow',
+    });
+
+    const respHeaders = new Headers(upstream.headers);
+    for (const [k, v] of Object.entries(cors)) {
+      respHeaders.set(k, v);
+    }
+    respHeaders.delete('set-cookie');
+
+    return new Response(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: respHeaders,
+    });
+  },
+};
